@@ -664,6 +664,7 @@ do_grouped_expr <- function(ei, nfun, .data, g, pe) {
 # Same as above, without unlisting...
 do_grouped_expr_list <- function(ei, .data, g, pe, .cols, ax, mutate = FALSE) {
   v <- all.vars(ei)
+  type_only <- !mutate && g[[1L]] == 0L
   if(any(v == ".data")) {
     .data[names(.data) %in% c(".g_", ".gsplit_", if(is.null(.cols)) g$group.vars)] <- NULL
     if(is.character(ax)) { # for fmutate
@@ -676,7 +677,10 @@ do_grouped_expr_list <- function(ei, .data, g, pe, .cols, ax, mutate = FALSE) {
     if(length(.cols)) .data <- colsubset(.data, .cols)
     ax[["names"]] <- names(.data)
     setattributes(.data, ax)
+    if(type_only) return(eval(ei, list(.data = .data), pe))
     res <- gsplit_multi_apply(.data, g, ei, pe, TRUE)
+  } else if(type_only) {
+    return(eval(ei, .data, pe))
   } else if(length(v) > 1L) {
     namd <- names(.data)
     res <- if(length(wv <- na_rm(match(v, namd))) > 1L)

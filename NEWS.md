@@ -1,5 +1,7 @@
 # collapse 2.1.9
 
+* `fsummarise()` now preserves summary column types when grouped data has no groups. Thanks @kendonB for reporting (#766).
+
 * collapse now bundles its agent skill, `collapse-r`, in `inst/skills/`. With btw, it is discovered automatically when collapse is attached, or can be installed with `btw::btw_skill_install_package("collapse")`. Thanks @arthurgailes (#882).
 
 * `flm()` now throws an informative error if `X` is an S4 object (e.g. a sparse matrix from the *Matrix* package) and `method` is not `"qr"` or `"chol"`, instead of failing with a cryptic error. The check is a single `isS4()` call and adds negligible overhead. Thanks @tyner for suggesting (#887).

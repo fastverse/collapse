@@ -434,6 +434,12 @@ setup_across <- function(.cols, .fnsexp, .fns, .names, .apply, .transpose, .FFUN
   # return(list(.cols, .fns, .names, d))
   nam <- names(d)
   cols <- acr_get_cols(.cols, d, nam, ce)
+  # A column can mask a bare function name in ungrouped fsummarise().
+  # Keep character vectors and lists, which are valid function specifications.
+  if(is.symbol(.fnsexp) && !is.function(.fns) && !is.character(.fns) && !is.list(.fns)) {
+    fn <- as.character(.fnsexp)
+    if(fn %in% nam) .fns <- get0(fn, envir = ce, ifnotfound = .fns)
+  }
   funs <- acr_get_funs(.fnsexp, .fns, get, mode = "function", envir = ce)
   namfun <- funs$namfun
   fun <- funs$funs

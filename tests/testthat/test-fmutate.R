@@ -612,3 +612,15 @@ if(FALSE) {
 }
 
 }
+
+test_that("a column does not mask a bare function in across() (#894)", {
+  x <- data.frame(a = 1:2, b = 3:4, c = 5:6)
+  expect_identical(fsummarise(x, across(a:c, c)), x)
+
+  b <- function(z) sum(z) + 1L
+  expect_identical(fsummarise(x, across(a, b), total = sum(b)),
+                   data.frame(a = 4L, total = 7L))
+
+  summarise_with <- function(fns) fsummarise(data.frame(a = 1:2, fns = c("min", "max")), across(a, fns))
+  expect_identical(summarise_with(), data.frame(a_min = 1L, a_max = 2L))
+})

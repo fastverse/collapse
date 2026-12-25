@@ -109,7 +109,7 @@ fsummarise <- function(.data, ..., keep.group_vars = TRUE, .cols = NULL) {
     res[[1L]] <- if(keep.group_vars) g$groups else NULL
     res <- unlist(res, recursive = FALSE, use.names = TRUE)
     # Evaluate summaries on empty input for column types, then keep zero rows.
-    if(no_groups) res <- lapply(res, utils::head, 0L)
+    if(no_groups) res <- lapply(res, function(x) x[0L])
     # replicating groups if more rows per computation...
     if(!all_eq(lr <- vlengths(res, FALSE))) {
       # if(!keep.group_vars) stop("all computations need to result in vectors of equal length")

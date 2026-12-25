@@ -11,6 +11,12 @@ test_that("fsummarise keeps column types when there are no groups", {
 
   expect_identical(fsummarise(grouped, x = base::sum(x), y = base::sum(y)), empty)
   expect_identical(fsummarise(grouped, across(c(x, y), base::sum)), empty)
+  # Unqualified sum(), as in the original reprex (issue #766)
+  reprex <- tibble::tibble(var_1 = character(), var_2 = numeric())
+  tmp <- fsummarise(fgroup_by(reprex, var_1), var_2 = sum(var_2))
+  expect_identical(tmp, reprex)
+  expect_true(is.numeric(tmp[[2L]]))
+  expect_equal(length(tmp[[2L]]), 0L)
   expect_identical(fsummarise(grouped, list(x = base::sum(x), y = base::sum(y))), empty)
   expect_identical(fsummarise(grouped, x = fsum(x), n = GRPN(), date = date),
                    tibble::tibble(key = character(), x = double(), n = integer(), date = date[0L]))

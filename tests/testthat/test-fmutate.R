@@ -3,6 +3,32 @@ context("fsummarise and fmutate")
 
 expect_equal(1, 1)
 
+test_that("fsummarise keeps column types when there are no groups", {
+  skip_if_not_installed("tibble")
+  empty <- tibble::tibble(key = character(), x = double(), y = integer())
+  grouped <- fgroup_by(empty, key)
+  date <- as.Date("2026-12-12")
+
+  expect_identical(fsummarise(grouped, x = base::sum(x), y = base::sum(y)), empty)
+  expect_identical(fsummarise(grouped, across(c(x, y), base::sum)), empty)
+  # Unqualified sum(), as in the original reprex (issue #766)
+  reprex <- tibble::tibble(var_1 = character(), var_2 = numeric())
+  tmp <- fsummarise(fgroup_by(reprex, var_1), var_2 = sum(var_2))
+  expect_identical(tmp, reprex)
+  expect_true(is.numeric(tmp[[2L]]))
+  expect_equal(length(tmp[[2L]]), 0L)
+  expect_identical(fsummarise(grouped, list(x = base::sum(x), y = base::sum(y))), empty)
+  expect_identical(fsummarise(grouped, x = fsum(x), n = GRPN(), date = date),
+                   tibble::tibble(key = character(), x = double(), n = integer(), date = date[0L]))
+  expect_identical(fsummarise(grouped, list(total = base::sum(.data$x)),
+                              .cols = "x", keep.group_vars = FALSE),
+                   tibble::tibble(total = double()))
+
+  present <- tibble::tibble(key = c("a", "a", "b"), x = c(1, 2, 3))
+  expect_identical(fsummarise(fgroup_by(present, key), x = base::sum(x)),
+                   tibble::tibble(key = c("a", "b"), x = c(3, 3)))
+})
+
 if(requireNamespace("magrittr", quietly = TRUE) && requireNamespace("dplyr", quietly = TRUE)) {
 library(magrittr)
 

@@ -691,3 +691,25 @@ test_that("fmedian with weights is invariant to weight scaling (#883)", {
 })
 
 }
+test_that("fmedian and fnth give the same result for integer and double data", {
+  xi <- c(5L, NA, 3L, NA, 8L, 1L)
+  wi <- c(1, 2, 3, 1, 2, 2)
+  mi <- cbind(a = xi, b = rev(xi))
+  # The second group has a single, missing, observation. In the second grouping the data is not sorted by groups
+  for(g in list(c(1L, 2L, 3L, 3L, 3L, 3L), c(1L, 2L, 1L, 3L, 3L, 1L))) {
+    expect_identical(fmedian(xi, g, use.g.names = FALSE)[2L], NA_real_)
+    for(x in list(xi, xi > 3L, mi, mi > 3L, qDF(mi))) {
+      xd <- x
+      if(is.list(x)) xd[] <- lapply(x, as.double) else storage.mode(xd) <- "double"
+      for(rm in c(TRUE, FALSE)) {
+        expect_equal(fmedian(x, na.rm = rm), fmedian(xd, na.rm = rm))
+        expect_equal(fmedian(x, w = wi, na.rm = rm), fmedian(xd, w = wi, na.rm = rm))
+        for(n in c(0.25, 0.5)) {
+          expect_equal(fnth(x, n, g, na.rm = rm), fnth(xd, n, g, na.rm = rm))
+          expect_equal(fnth(x, n, g, wi, na.rm = rm), fnth(xd, n, g, wi, na.rm = rm))
+        }
+      }
+    }
+  }
+})
+

@@ -113,7 +113,7 @@ void fprod_int_g_impl(double *pout, int *px, int ng, int *pg, int narm, int l) {
   } else {
     for(int i = ng; i--; ) pout[i] = 1.0;
     --pout;
-    for(int i = l; i--; ) pout[pg[i]] *= px[i]; // Used to stop loop when all groups passed with NA, but probably no speed gain since groups are mostly ordered.
+    for(int i = l; i--; ) pout[pg[i]] *= px[i] == NA_INTEGER ? NA_REAL : px[i]; // Used to stop loop when all groups passed with NA, but probably no speed gain since groups are mostly ordered.
   }
 }
 

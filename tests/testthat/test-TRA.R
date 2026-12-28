@@ -158,3 +158,40 @@ test_that("TRA handles different data types as intended", {
   for(i in c("-", "-+", "+", "*", "/", "%", "%%", "-%%")) expect_error(fnobs(wlddev, wlddev$iso3c, TRA = i))
 
 })
+
+test_that("TRA gives the same result for integer and double data", {
+  xi <- c(5L, NA, 3L, -4L, 8L, 1L)
+  g <- c(1L, 1L, 2L, 3L, 3L, 2L)
+  expect_equal(fsum(c(1L, 2L, 3L, 4L), c(1, 1, 2, 2), TRA = "/"), c(1/3, 2/3, 3/7, 4/7))
+  expect_equal(fmean(xi, g, TRA = "-"), c(0, NA, 1, -6, 6, -1))
+  mi <- cbind(a = xi, b = rev(xi))
+  todbl <- function(x) {
+    if(is.list(x)) x[] <- lapply(x, as.double) else storage.mode(x) <- "double"
+    x
+  }
+  for(x in list(xi, xi > 2L, mi, mi > 2L, qDF(mi))) {
+    xd <- todbl(x)
+    for(op in c("-", "-+", "+", "*", "/", "%", "%%", "-%%")) {
+      for(rm in c(TRUE, FALSE)) {
+        STATS <- fmax(x, g, na.rm = rm) # Integer, with a missing value if na.rm = FALSE
+        expect_equal(TRA(x, STATS, op, g), TRA(xd, todbl(STATS), op, g))
+        expect_equal(TRA(xd, STATS, op, g), TRA(xd, todbl(STATS), op, g))
+      }
+      if(op != "-+") expect_equal(fmax(x, TRA = op), fmax(xd, TRA = op))
+    }
+  }
+  # Division by zero
+  expect_equal(fsum(c(1L, -1L, 2L), c(1, 1, 2), TRA = "/"), c(Inf, -Inf, 1))
+})
+
+test_that("TRA by reference works with integer data", {
+  x <- c(6L, NA, 7L, 1L)
+  g <- c(1L, 1L, 2L, 2L)
+  setTRA(x, c(4L, 2L), "+", g)
+  expect_identical(x, c(10L, NA, 9L, 3L))
+  setTRA(x, c(4L, 0L), "/", g) # Decimals are truncated, and integers cannot be infinite
+  expect_identical(x, c(2L, NA, NA, NA))
+  m <- cbind(c(6L, NA, 7L, 1L))
+  setTRA(m, cbind(c(4L, 2L)), "+", g)
+  expect_identical(m, cbind(c(10L, NA, 9L, 3L)))
+})

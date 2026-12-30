@@ -262,6 +262,14 @@ descr.grouped_df <- function(X, w = NULL, Ndistinct = TRUE, higher = TRUE, table
 
 `[.descr` <- function(x, ...) copyMostAttributes(.subset(x, ...), x)
 
+descr_na_pct <- function(n, total, digits) {
+  pct <- round((1-n/total)*100, digits)
+  if(!isTRUE(pct == 0)) return(pct)
+  # For n < total, use one unit at the precision chosen by round() as a bound.
+  unit <- 10^(-floor(digits + 0.5))
+  paste0("<", format(unit, scientific = FALSE))
+}
+
 print_descr_default <- function(x, n = 14, perc = TRUE, digits = 2, t.table = TRUE, summary = TRUE,
                                 reverse = FALSE, stepwise = FALSE, header = TRUE, wsum = NULL) {
   w <- paste(rep("-", .Options$width), collapse = "")
@@ -287,7 +295,7 @@ print_descr_default <- function(x, n = 14, perc = TRUE, digits = 2, t.table = TR
     cat(nam[i], " (", strclp(xi[[1L]]), "): ", xi[[2L]], "\n", sep = "")
     stat <- xi[[3L]]
     TN <- if(wsuml && names(stat)[1L] == "WeightSum") wsum else DSN
-    if(stat[[1L]] < TN) cat("Statistics (", round((1-stat[[1L]]/TN)*100, digits), "% NAs)\n", sep = "")
+    if(stat[[1L]] < TN) cat("Statistics (", descr_na_pct(stat[[1L]], TN, digits), "% NAs)\n", sep = "")
     else cat("Statistics\n")
     if(any(xi[[1L]] %in% c("Date", "POSIXct")))
       print.default(c(stat[1:2], setNames(as.character(setAttributes(stat[3:4], attr(stat, "attrib"))), c("Min", "Max"))),
@@ -362,7 +370,7 @@ print_descr_grouped <- function(x, n = 14, perc = TRUE, digits = 2, t.table = TR
     stat <- xi[[3L]]
     Ni <- fsummCcc(stat[, 1L, drop = FALSE]) # to get the name
     TN <- if(wsuml && names(Ni) == "WeightSum") wsum else DSN
-    if(Ni < TN) cat("Statistics (", names(Ni), " = ", Ni, ", ", round((1-Ni/TN)*100, digits), "% NAs)\n", sep = "")
+    if(Ni < TN) cat("Statistics (", names(Ni), " = ", Ni, ", ", descr_na_pct(Ni, TN, digits), "% NAs)\n", sep = "")
     else cat("Statistics (", names(Ni), " = ", Ni, ")\n", sep = "")
     if(any(xi[[1L]] %in% c("Date", "POSIXct"))) {
       stat12 <- stat[, 1:2, drop = FALSE]

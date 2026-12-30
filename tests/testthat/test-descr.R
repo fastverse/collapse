@@ -43,6 +43,23 @@ test_that("descr S3 methods work", {
   expect_true(nrow(df) >= 1L)
 })
 
+test_that("descr does not print small missing percentages as zero", {
+  x <- c(seq_len(24999L), NA_integer_)
+  d <- descr(x)
+  expect_output(print(d), "Statistics (<0.01% NAs)", fixed = TRUE)
+  expect_output(print(d, digits = 0L), "Statistics (<1% NAs)", fixed = TRUE)
+  expect_output(print(d, digits = 3L), "Statistics (0.004% NAs)", fixed = TRUE)
+  expect_output(print(descr(x, by = rep(1:2, 12500L))), "Statistics (N = 24999, <0.01% NAs)", fixed = TRUE)
+  expect_output(print(descr(1:4)), "Statistics\n", fixed = TRUE)
+})
+
+test_that("descr uses the weight sum for small missing percentages in tables", {
+  x <- factor(c(1, 1, 2, NA))
+  w <- c(10000, 10000, 10000, 1)
+  expect_output(print(descr(x, w = w)), "Statistics (<0.01% NAs)", fixed = TRUE)
+  expect_output(print(descr(x, by = c(1, 1, 2, 2), w = w)), "Statistics (WeightSum = 30000, <0.01% NAs)", fixed = TRUE)
+})
+
 test_that("descr grouped_df method works", {
   g <- fgroup_by(fsubset(wlddev, iso3c %in% c("USA", "DEU", "JPN")), region)
   d <- descr(fselect(g, POP, LIFEEX))

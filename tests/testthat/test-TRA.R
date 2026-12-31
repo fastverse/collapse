@@ -97,6 +97,53 @@ test_that("TRA gives errors for wrong input", {
 })
 
 
+test_that("TRA modulus operations are exact", {
+  y <- 1:200
+  M <- outer(y, y) # Column j holds multiples of j
+  storage.mode(M) <- "integer"
+  g <- rep(y, each = 200L)
+  for(X in list(M, M + 0)) { # Integer and double
+    x <- as.vector(X)
+    # Ungrouped
+    for(j in y) {
+      expect_true(all(TRA(X[, j], j, "%%") == 0))
+      expect_true(all(TRA(X[, j], j, "-%%") == X[, j]))
+    }
+    expect_true(all(TRA(X, y, "%%") == 0))
+    expect_true(all(TRA(X, y, "-%%") == X))
+    expect_true(all(unlist(TRA(qDF(X), y, "%%")) == 0))
+    expect_true(all(unlist(TRA(qDF(X), y, "-%%")) == x))
+    # Grouped
+    expect_true(all(TRA(x, y, "%%", g) == 0))
+    expect_true(all(TRA(x, y, "-%%", g) == x))
+    expect_true(all(TRA(cbind(x), cbind(y), "%%", g) == 0))
+    expect_true(all(TRA(cbind(x), cbind(y), "-%%", g) == x))
+    expect_true(all(TRA(list(x), list(y), "%%", g)[[1L]] == 0))
+    expect_true(all(TRA(list(x), list(y), "-%%", g)[[1L]] == x))
+  }
+  # Decimals
+  for(s in c(0.01, 0.05, 0.1, 0.2, 0.3, 0.7, 1.1)) {
+    x <- round(-2000:2000 * s, 2)
+    g <- rep(1:2, length.out = length(x))
+    for(res in list(TRA(x, s, "%%"), TRA(x, c(s, s), "%%", g))) expect_true(all(abs(res) < s / 1000))
+    for(res in list(TRA(x, s, "-%%"), TRA(x, c(s, s), "-%%", g))) expect_true(all(abs(res - x) < s / 1000))
+  }
+  # The tolerance should not affect large values: microseconds to seconds
+  s <- 1767139200 + 0:999
+  expect_identical(TRA(s * 1e6 + 999999, 1e6, "-%%"), s * 1e6)
+  # Quotients outside the integer range, division by zero and missing values
+  x <- c(1e10, 5, NA)
+  g <- 1:3
+  STATS <- c(3, 0, 3)
+  for(op in c("%%", "-%%")) {
+    res <- if(op == "%%") c(1, NaN, NA) else c(1e10 - 1, NaN, NA)
+    expect_identical(TRA(x, STATS, op, g), res)
+    expect_identical(TRA(cbind(x), cbind(STATS), op, g), cbind(x = res))
+    expect_identical(TRA(list(x), list(STATS), op, g), list(res))
+    for(i in g) expect_identical(TRA(x[i], STATS[i], op), res[i])
+  }
+})
+
 test_that("TRA handles different data types as intended", {
   # Vector & Matrix: Simple
   expect_true(is.character(fnobs(na_insert(letters), TRA = "replace_NA")))

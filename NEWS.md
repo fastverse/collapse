@@ -1,3 +1,7 @@
+# collapse 2.1.9.9000
+
+* Fixed a bug in `TRA()` (and the `TRA` argument of the *Fast Statistical Functions*) where `"%%"` and `"-%%"` gave wrong results for some exact multiples due to rounding error in the quotient: `TRA(49, 49, "%%")` returned 49 instead of 0, and `TRA(0.29, 0.01, "-%%")` returned 0.28 instead of 0.29. Such multiples are now recognized using a small tolerance. Quotients outside the integer range are now also handled correctly, and zeros in `STATS` give `NaN` (#900).
+
 # collapse 2.1.9
 
 * collapse now bundles its agent skill, `collapse-r`, in `inst/skills/`. With btw, it is discovered automatically when collapse is attached, or can be installed with `btw::btw_skill_install_package("collapse")`. Thanks @arthurgailes (#882).

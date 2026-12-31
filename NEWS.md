@@ -4,6 +4,8 @@
 
 * Fixed a bug in `TRA()` (and the `TRA` argument of the *Fast Statistical Functions*) where `"%%"` and `"-%%"` gave wrong results for some exact multiples due to rounding error in the quotient: `TRA(49, 49, "%%")` returned 49 instead of 0, and `TRA(0.29, 0.01, "-%%")` returned 0.28 instead of 0.29. Such multiples are now recognized using a small tolerance. Quotients outside the integer range are now also handled correctly, and zeros in `STATS` give `NaN` (#900).
 
+* Fixed bugs in `fmedian()`, `fnth()` and `fprod()` with integer and logical data: `fmedian()` and `fnth()` returned -2147483648 instead of `NA` for groups with a single, missing, observation, and gave an error for matrices, e.g. `fmedian(matrix(1:6, 3))`. Grouped `fprod()` with `na.rm = FALSE` treated missing values as numbers. Thanks @Claniel for reporting and fixing (#901).
+
 # collapse 2.1.9
 
 * collapse now bundles its agent skill, `collapse-r`, in `inst/skills/`. With btw, it is discovered automatically when collapse is attached, or can be installed with `btw::btw_skill_install_package("collapse")`. Thanks @arthurgailes (#882).

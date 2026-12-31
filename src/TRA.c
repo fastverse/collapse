@@ -14,11 +14,10 @@
 // 9- Modulus
 // 10- Subtract Modulus
 
-// int(x * (1/y)) -> This gave the UBSAN error if NaN !!!
+// Need x / y: x * (1/y) is inexact, e.g. 49 * (1/49) < 1. trunc() also handles NaN and quotients outside the integer range
 #pragma omp declare simd
 static inline double modulus_impl(double x, double y) {
-  double z = x * (1/y);
-  return (z == z) ? x - (int)(z) * y : z; // faster than x - (int)(x/y) * y;
+  return x - trunc(x / y) * y;
 }
 
 // #define modulus_impl(x, y) (x - ((int)(x/y) * y)) // Macro: not faster !
@@ -29,11 +28,9 @@ static inline double modulus_impl(double x, double y) {
 //   return !mod ? x : x - mod * static_cast<long long>(x / mod);
 // }
 
-// int(x * (1/y)) -> This gave the UBSAN error if NaN !!!
 #pragma omp declare simd
 static inline double remainder_impl(double x, double y) {
-  double z = x * (1/y);
-  return (z == z) ? (int)(z) * y : z; //   (int)(x * (1/y)) * y; <- This would be enough, but doesn't keep missing values in x!
+  return trunc(x / y) * y;
 }
 
 

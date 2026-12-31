@@ -1,6 +1,10 @@
 # collapse 2.1.9.9000
 
+* Fixed a bug in `TRA()` (and the `TRA` argument of the *Fast Statistical Functions*) with integer data: integer statistics were combined with integer vectors and data frame columns using integer arithmetic, so that e.g. `fsum(c(1L, 2L, 3L, 4L), c(1, 1, 2, 2), TRA = "/")` returned zeros, and a statistic of zero could crash R. Missing values were also treated as numbers. All mathematical operations are now computed in double precision and preserve missing values. With `set = TRUE`, integer data stays integer: results are truncated, and `NaN` or values outside the integer range become `NA`. Thanks @Claniel for reporting and fixing (#898).
+
 * Fixed a bug in `TRA()` (and the `TRA` argument of the *Fast Statistical Functions*) where `"%%"` and `"-%%"` gave wrong results for some exact multiples due to rounding error in the quotient: `TRA(49, 49, "%%")` returned 49 instead of 0, and `TRA(0.29, 0.01, "-%%")` returned 0.28 instead of 0.29. Such multiples are now recognized using a small tolerance. Quotients outside the integer range are now also handled correctly, and zeros in `STATS` give `NaN` (#900).
+
+* Fixed bugs in `fmedian()`, `fnth()` and `fprod()` with integer and logical data: `fmedian()` and `fnth()` returned -2147483648 instead of `NA` for groups with a single, missing, observation, and gave an error for matrices, e.g. `fmedian(matrix(1:6, 3))`. Grouped `fprod()` with `na.rm = FALSE` treated missing values as numbers. Thanks @Claniel for reporting and fixing (#901).
 
 # collapse 2.1.9
 

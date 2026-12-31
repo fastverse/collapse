@@ -480,15 +480,17 @@ SEXP ret0(SEXP x, SEXP xAG, SEXP g, int set) {
 }
 
 // The statistical transformations are computed in double precision. These convert integer data, preserving NA's
-static void int_to_double(double *restrict pout, const int *restrict px, const int l) {
-  #pragma omp simd
-  for(int i = 0; i < l; ++i) pout[i] = (px[i] == NA_INTEGER) ? NA_REAL : (double)px[i];
+#define KEEP(x) (x)
+
+#pragma omp declare simd
+static inline double int_to_double(int x) {
+  return x == NA_INTEGER ? NA_REAL : (double)x;
 }
 
 // For set = TRUE: decimals are truncated, and NaN or values outside the integer range become NA
-static void double_to_int(int *restrict pout, const double *restrict px, const int l) {
-  #pragma omp simd
-  for(int i = 0; i < l; ++i) pout[i] = (px[i] > INT_MIN && px[i] <= INT_MAX) ? (int)px[i] : NA_INTEGER;
+#pragma omp declare simd
+static inline int double_to_int(double x) {
+  return (x > INT_MIN && x <= INT_MAX) ? (int)x : NA_INTEGER;
 }
 
 SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
@@ -497,57 +499,60 @@ SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
   if(tx != REALSXP && tx != INTSXP && tx != LGLSXP) error("x needs to be double or integer");
 
   SEXP out = x;
-  if(set == 0 || tx != REALSXP) {
+  if(set == 0) {
     out = PROTECT(allocVector(REALSXP, l)); ++nprotect;
   }
-  double *pout = REAL(out), *px = pout;
-  if(tx == REALSXP) px = REAL(x);
-  else int_to_double(pout, INTEGER(x), l);
 
   if(gs <= 1) {
       if(length(xAG) != 1) error("If g = NULL, STATS needs to be an atomic element!");
       if(txAG != REALSXP && txAG != INTSXP && txAG != LGLSXP) error("for these transformations STATS needs to be numeric!");
 
-  #define NOGOPLOOP                                                                    \
+  #define NOGOPLOOP(IN, OUT)                                                           \
       switch(ret) {                                                                    \
       case 3:                                                                          \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = px[i] - AGx;                              \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) - AGx);                     \
         break;                                                                         \
       case 4: error("This transformation can only be performed with groups!");         \
-      case 5: {                                                                        \
-        double v = 1 / AGx;                                                            \
+      case 5:                                                                          \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = px[i] * v;                                \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) / AGx);                     \
         break;                                                                         \
-      }                                                                                \
-      case 6: {                                                                        \
-        double v = 100 / AGx;                                                          \
+      case 6:                                                                          \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = px[i] * v;                                \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) * 100 / AGx);               \
         break;                                                                         \
-      }                                                                                \
       case 7:                                                                          \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = px[i] + AGx;                              \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) + AGx);                     \
         break;                                                                         \
       case 8:                                                                          \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = px[i] * AGx;                              \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) * AGx);                     \
         break;                                                                         \
       case 9:                                                                          \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = modulus_impl(px[i], AGx);                 \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(modulus_impl(IN(px[i]), AGx));        \
         break;                                                                         \
       case 10:                                                                         \
         _Pragma("omp simd")                                                            \
-        for(int i = 0; i < l; ++i) pout[i] = remainder_impl(px[i], AGx);               \
+        for(int i = 0; i < l; ++i) pout[i] = OUT(remainder_impl(IN(px[i]), AGx));      \
         break;                                                                         \
       default: error("Unknown Transformation");                                        \
       }
 
       double AGx = asReal(xAG);
-      NOGOPLOOP
+      if(tx == REALSXP) {
+        double *px = REAL(x), *pout = REAL(out);
+        NOGOPLOOP(KEEP, KEEP)
+      } else if(set) {
+        int *px = INTEGER(x), *pout = INTEGER(out);
+        NOGOPLOOP(int_to_double, double_to_int)
+      } else {
+        int *px = INTEGER(x);
+        double *pout = REAL(out);
+        NOGOPLOOP(int_to_double, KEEP)
+      }
 
   } else {
       if(TYPEOF(g) != INTSXP) error("g must be integer typed, please report this as g should have been internally grouped");
@@ -559,67 +564,69 @@ SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
       int *pg = INTEGER(g);
       double *pAG = REAL(xAG)-1;
 
-    #define GOPLOOP                                                           \
+    #define GOPLOOP(IN, OUT)                                                  \
       switch(ret) {                                                           \
         case 3:                                                               \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = px[i] - pAG[pg[i]];            \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) - pAG[pg[i]]);   \
           break;                                                              \
         case 4:                                                               \
           {                                                                   \
             long double OM = 0;                                               \
             int n = 0;                                                        \
             for(int i = 0; i != l; ++i) {                                     \
-              if(ISNAN(px[i])) pout[i] = px[i];                               \
-              else {                                                          \
-                pout[i] = px[i] - pAG[pg[i]];                                 \
-                if(ISNAN(pAG[pg[i]])) continue;                               \
-                OM += pAG[pg[i]];                                             \
-                ++n;                                                          \
-              }                                                               \
+              if(ISNAN(IN(px[i])) || ISNAN(pAG[pg[i]])) continue;             \
+              OM += pAG[pg[i]];                                               \
+              ++n;                                                            \
             }                                                                 \
             OM /= n;                                                          \
             double dOM = (double)OM;                                          \
             _Pragma("omp simd")                                               \
-            for(int i = 0; i < l; ++i) pout[i] += dOM;                        \
+            for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) - pAG[pg[i]] + dOM); \
             break;                                                            \
           }                                                                   \
         case 5:                                                               \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = px[i] / pAG[pg[i]];            \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) / pAG[pg[i]]);   \
           break;                                                              \
         case 6:                                                               \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = px[i] / pAG[pg[i]] * 100;      \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) * 100 / pAG[pg[i]]); \
           break;                                                              \
         case 7:                                                               \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = px[i] + pAG[pg[i]];            \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) + pAG[pg[i]]);   \
           break;                                                              \
         case 8:                                                               \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = px[i] * pAG[pg[i]];            \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(IN(px[i]) * pAG[pg[i]]);   \
           break;                                                              \
         case 9:                                                               \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = modulus_impl(px[i], pAG[pg[i]]);     \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(modulus_impl(IN(px[i]), pAG[pg[i]])); \
           break;                                                              \
         case 10:                                                              \
           _Pragma("omp simd")                                                 \
-          for(int i = 0; i < l; ++i) pout[i] = remainder_impl(px[i], pAG[pg[i]]);  \
+          for(int i = 0; i < l; ++i) pout[i] = OUT(remainder_impl(IN(px[i]), pAG[pg[i]])); \
           break;                                                              \
         default: error("Unknown Transformation");                             \
       }
 
-      GOPLOOP
+      if(tx == REALSXP) {
+        double *px = REAL(x), *pout = REAL(out);
+        GOPLOOP(KEEP, KEEP)
+      } else if(set) {
+        int *px = INTEGER(x), *pout = INTEGER(out);
+        GOPLOOP(int_to_double, double_to_int)
+      } else {
+        int *px = INTEGER(x);
+        double *pout = REAL(out);
+        GOPLOOP(int_to_double, KEEP)
+      }
 
   }
 
   if(set == 0) SHALLOW_DUPLICATE_ATTRIB(out, x);
-  else if(tx != REALSXP) {
-    double_to_int(INTEGER(x), pout, l);
-    out = x;
-  }
   UNPROTECT(nprotect);
   return out;
 }
@@ -1189,12 +1196,10 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
 
   int nprotect = 0;
   SEXP out = x;
-  if(set == 0 || tx != REALSXP) {
+  if(set == 0) {
     out = PROTECT(allocVector(REALSXP, row * col)); ++nprotect;
   }
-  double *pAG, *pout = REAL(out), *px = pout;
-  if(tx == REALSXP) px = REAL(x);
-  else int_to_double(pout, INTEGER(x), row * col);
+  double *pAG;
 
   if(txAG != REALSXP) {
     if(txAG != INTSXP && txAG != LGLSXP) error("STATS needs to be double, integer or logical");
@@ -1202,7 +1207,7 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
     pAG = REAL(xxAG);
   } else pAG = REAL(xAG);
 
-#define MATNUMTRALOOP                                                              \
+#define MATNUMTRALOOP(IN, OUT)                                                     \
   switch(ret) {                                                                    \
     case 3: {                                                                      \
       if(nog) {                                                                    \
@@ -1210,14 +1215,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
         int s = j * row, e = s + row;                                              \
         double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = px[i] - AGj;                          \
+        for(int i = s; i < e; ++i) pout[i] = OUT(IN(px[i]) - AGj);                 \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = px[i + s] - AG[pg[i]];          \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(IN(px[i + s]) - AG[pg[i]]); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1229,18 +1234,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
         long double OM = 0;                                                        \
         double *AG = pAG + j * ng - 1;                                             \
         for(int i = 0; i != row; ++i) {                                            \
-          if(ISNAN(px[i + s])) pout[i + s] = px[i + s];                            \
-          else {                                                                   \
-            pout[i + s] = px[i + s] - AG[pg[i]];                                   \
-            if(ISNAN(AG[pg[i]])) continue;                                         \
-            OM += AG[pg[i]];                                                       \
-            ++n;                                                                   \
-          }                                                                        \
+          if(ISNAN(IN(px[i + s])) || ISNAN(AG[pg[i]])) continue;                   \
+          OM += AG[pg[i]];                                                         \
+          ++n;                                                                     \
         }                                                                          \
         OM /= n;                                                                   \
         double OMD = (double)OM;                                                   \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] += OMD;                           \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(IN(px[i + s]) - AG[pg[i]] + OMD); \
       }                                                                            \
       break;                                                                       \
     }                                                                              \
@@ -1248,16 +1249,16 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
       if(nog) {                                                                    \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row, e = s + row;                                              \
-        double AGj = 1 / pAG[j];                                                   \
+        double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = px[i] * AGj;                          \
+        for(int i = s; i < e; ++i) pout[i] = OUT(IN(px[i]) / AGj);                 \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = px[i + s] * (1 / AG[pg[i]]);    \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(IN(px[i + s]) / AG[pg[i]]); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1266,16 +1267,16 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
       if(nog) {                                                                    \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row, e = s + row;                                              \
-        double AGj = 100 / pAG[j];                                                 \
+        double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = px[i] * AGj;                          \
+        for(int i = s; i < e; ++i) pout[i] = OUT(IN(px[i]) * 100 / AGj);           \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = px[i + s] * (100 / AG[pg[i]]);  \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(IN(px[i + s]) * 100 / AG[pg[i]]); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1286,14 +1287,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
         int s = j * row, e = s + row;                                              \
         double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = px[i] + AGj;                          \
+        for(int i = s; i < e; ++i) pout[i] = OUT(IN(px[i]) + AGj);                 \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = px[i + s] + AG[pg[i]];          \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(IN(px[i + s]) + AG[pg[i]]); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1304,14 +1305,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
         int s = j * row, e = s + row;                                              \
         double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = px[i] * AGj;                          \
+        for(int i = s; i < e; ++i) pout[i] = OUT(IN(px[i]) * AGj);                 \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = px[i + s] * AG[pg[i]];          \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(IN(px[i + s]) * AG[pg[i]]); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1322,14 +1323,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
         int s = j * row, e = s + row;                                              \
         double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = modulus_impl(px[i], AGj);             \
+        for(int i = s; i < e; ++i) pout[i] = OUT(modulus_impl(IN(px[i]), AGj));    \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = modulus_impl(px[i + s], AG[pg[i]]);   \
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(modulus_impl(IN(px[i + s]), AG[pg[i]])); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1340,14 +1341,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
         int s = j * row, e = s + row;                                              \
         double AGj = pAG[j];                                                       \
         _Pragma("omp simd")                                                        \
-        for(int i = s; i < e; ++i) pout[i] = remainder_impl(px[i], AGj);           \
+        for(int i = s; i < e; ++i) pout[i] = OUT(remainder_impl(IN(px[i]), AGj));  \
       }                                                                            \
     } else {                                                                       \
       for(int j = 0; j != col; ++j) {                                              \
         int s = j * row;                                                           \
         double *AG = pAG + j * ng - 1;                                             \
         _Pragma("omp simd")                                                        \
-        for(int i = 0; i < row; ++i) pout[i + s] = remainder_impl(px[i + s], AG[pg[i]]);\
+        for(int i = 0; i < row; ++i) pout[i + s] = OUT(remainder_impl(IN(px[i + s]), AG[pg[i]])); \
       }                                                                            \
     }                                                                              \
     break;                                                                         \
@@ -1355,13 +1356,19 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
     default: error("Unknown Transformation");                                      \
   }
 
-  MATNUMTRALOOP
+  if(tx == REALSXP) {
+    double *px = REAL(x), *pout = REAL(out);
+    MATNUMTRALOOP(KEEP, KEEP)
+  } else if(set) {
+    int *px = INTEGER(x), *pout = INTEGER(out);
+    MATNUMTRALOOP(int_to_double, double_to_int)
+  } else {
+    int *px = INTEGER(x);
+    double *pout = REAL(out);
+    MATNUMTRALOOP(int_to_double, KEEP)
+  }
 
   if(set == 0) SHALLOW_DUPLICATE_ATTRIB(out, x);
-  else if(tx != REALSXP) {
-    double_to_int(INTEGER(x), pout, row * col);
-    out = x;
-  }
   UNPROTECT(nprotect);
 
   return out;

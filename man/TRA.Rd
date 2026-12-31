@@ -43,7 +43,7 @@ setTRA(x, STATS, FUN = "-", ...) # Shorthand for invisible(TRA(..., set = TRUE))
   }
 \item{g}{a factor, \code{\link{GRP}} object, atomic vector (internally converted to factor) or a list of vectors / factors (internally converted to a \code{\link{GRP}} object) used to group \code{x}. Number of groups must match rows of \code{STATS}. See Details.}
 
-\item{set}{logical. \code{TRUE} transforms data by reference i.e. performs in-place modification of the data without creating a copy.}
+\item{set}{logical. \code{TRUE} transforms data by reference i.e. performs in-place modification of the data without creating a copy. Integer data stays integer: results of the mathematical operations (3-10) are truncated, and \code{NaN} or values outside the integer range become \code{NA}.}
 
 \item{keep.group_vars}{\emph{grouped_df method:} Logical. \code{FALSE} removes grouping variables after computation. See Details and Examples.}
 

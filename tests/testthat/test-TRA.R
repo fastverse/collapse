@@ -241,4 +241,41 @@ test_that("TRA by reference works with integer data", {
   m <- cbind(c(6L, NA, 7L, 1L))
   setTRA(m, cbind(c(4L, 2L)), "+", g)
   expect_identical(m, cbind(c(10L, NA, 9L, 3L)))
+  # Same as truncating the result
+  for(op in c("-", "-+", "+", "*", "/", "%", "%%", "-%%")) {
+    x <- c(5L, NA, 3L, -4L)
+    res <- as.integer(TRA(x, c(3L, -7L), op, g))
+    setTRA(x, c(3L, -7L), op, g)
+    expect_identical(x, res)
+  }
+  # Exact results should not be truncated to the next lower integer
+  y <- 1:100
+  M <- outer(y, y) # Column j holds multiples of j
+  storage.mode(M) <- "integer"
+  g <- rep(y, each = 100L)
+  for(op in c("/", "%")) {
+    STATS <- if(op == "/") y else 100L * y
+    # Ungrouped
+    for(j in y) {
+      x <- M[, j]
+      setTRA(x, STATS[j], op)
+      expect_identical(x, y)
+    }
+    X <- M + 0L
+    setTRA(X, STATS, op)
+    expect_identical(X, row(M))
+    X <- qDF(M)
+    setTRA(X, STATS, op)
+    expect_identical(unlist(X, use.names = FALSE), c(row(M)))
+    # Grouped
+    x <- c(M)
+    setTRA(x, STATS, op, g)
+    expect_identical(x, c(row(M)))
+    X <- cbind(c(M))
+    setTRA(X, cbind(STATS), op, g)
+    expect_identical(X, cbind(c(row(M))))
+    X <- list(c(M))
+    setTRA(X, list(STATS), op, g)
+    expect_identical(X, list(c(row(M))))
+  }
 })

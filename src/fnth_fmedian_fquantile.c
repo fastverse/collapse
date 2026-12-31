@@ -17,6 +17,9 @@ static inline void dswap(double *a, double *b)     {double  tmp=*a; *a=*b; *b=tm
 // For weighted quantile methods
 static double eps = 10 * DBL_EPSILON;
 
+// Integer to double conversion that preserves NA's
+static inline double int2dbl(const int x)          {return x == NA_INTEGER ? NA_REAL : (double)x;}
+
 // Barebones quickselect algorithm from Numerical Recipes in C
 #undef QUICKSELECT
 #define QUICKSELECT(SWAP)                                                         \
@@ -534,7 +537,7 @@ return (ret == 1) ? (a+b)/2.0 : a + h * (b - a); //  || Q == 0.5
 // C-implementations for different data types, parallelizable ----------------------------------
 
 double nth_int(const int *restrict px, const int *restrict po, const int l, const int sorted, const int narm, const int ret, const double Q) {
-  if(l <= 1) return l == 0 ? NA_REAL : sorted ? (double)px[0] : (double)px[po[0]-1];
+  if(l <= 1) return l == 0 ? NA_REAL : int2dbl(sorted ? px[0] : px[po[0]-1]);
 
   int *x_cc = (int *) R_Calloc(l, int), n = 0;
   if(sorted) {
@@ -560,7 +563,7 @@ double nth_int(const int *restrict px, const int *restrict po, const int l, cons
 }
 
 double nth_int_noalloc(const int *restrict px, const int *restrict po, int *x_cc, const int l, const int sorted, const int narm, const int ret, const double Q) {
-  if(l <= 1) return l == 0 ? NA_REAL : sorted ? (double)px[0] : (double)px[po[0]-1];
+  if(l <= 1) return l == 0 ? NA_REAL : int2dbl(sorted ? px[0] : px[po[0]-1]);
 
   int n = 0;
 
@@ -619,7 +622,7 @@ double nth_double_noalloc(const double *restrict px, const int *restrict po, dou
 
 // Expects pointer px to be decremented by 1
 double nth_int_ord(const int *restrict px, const int *restrict po, int l, const int narm, const int ret, const double Q) {
-  if(l <= 1) return l == 0 ? NA_REAL : (double)px[po[0]];
+  if(l <= 1) return l == 0 ? NA_REAL : int2dbl(px[po[0]]);
   if(narm) { // Adjusting l as necessary... initial NA check done in fnthC()
     while(l != 0 && px[po[l-1]] == NA_INTEGER) --l;
     if(l <= 1) return l == 0 ? NA_REAL : (double)px[po[0]];
@@ -641,7 +644,7 @@ double nth_double_ord(const double *restrict px, const int *restrict po, int l, 
 double w_nth_int_ord(const int *restrict px, const double *restrict pw, const int *restrict po, double h, int l, const int narm, const int ret, const double Q) {
   if(l <= 1) {
     if(l == 0) return NA_REAL;
-    return ISNAN(pw[po[0]]) ? NA_REAL : (double)px[po[0]];
+    return ISNAN(pw[po[0]]) ? NA_REAL : int2dbl(px[po[0]]);
   }
   if(narm) { // Adjusting l as necessary... initial NA check done in fnthC()
     while(l != 0 && px[po[l-1]] == NA_INTEGER) --l;
@@ -673,8 +676,8 @@ double w_nth_int_qsort(const int *restrict px, const double *restrict pw, const 
                        const int l, const int sorted, const int narm, const int ret, const double Q) {
   if(l <= 1) {
     if(l == 0) return NA_REAL;
-    if(sorted) return ISNAN(pw[0]) ? NA_REAL : (double)px[0];
-    return ISNAN(pw[po[0]]) ? NA_REAL : (double)px[po[0]-1];
+    if(sorted) return ISNAN(pw[0]) ? NA_REAL : int2dbl(px[0]);
+    return ISNAN(pw[po[0]]) ? NA_REAL : int2dbl(px[po[0]-1]);
   }
 
   int *x_cc = (int *) R_Calloc(l, int), *i_cc = (int *) R_Calloc(l, int), n = 0; // TODO: alloc i_cc afterwards if narm ??
@@ -1570,7 +1573,8 @@ SEXP fnthmC(SEXP x, SEXP p, SEXP g, SEXP w, SEXP Rnarm, SEXP Rdrop, SEXP Rret, S
       }
       case INTSXP:
       case LGLSXP: {  // Factor matrix not well defined object...
-        int *px = INTEGER(x), *restrict pres = INTEGER(res);
+        int *px = INTEGER(x);
+        double *restrict pres = REAL(res);
         COLWISE_NTH(int, nth_int, nth_int_noalloc, w_nth_int_ord, iradixsort);
         break;
       }
@@ -1597,7 +1601,8 @@ SEXP fnthmC(SEXP x, SEXP p, SEXP g, SEXP w, SEXP Rnarm, SEXP Rdrop, SEXP Rret, S
       }
       case INTSXP:
       case LGLSXP: { // Factor matrix not well defined object...
-        int *px = INTEGER(x)-1, *restrict pres = INTEGER(res);
+        int *px = INTEGER(x)-1;
+        double *restrict pres = REAL(res);
         COLWISE_NTH_GROUPED_SORTED(int, nth_int, nth_int_noalloc, w_nth_int_qsort);
         break;
       }
@@ -1612,7 +1617,8 @@ SEXP fnthmC(SEXP x, SEXP p, SEXP g, SEXP w, SEXP Rnarm, SEXP Rdrop, SEXP Rret, S
       }
       case INTSXP:
       case LGLSXP: { // Factor matrix not well defined object...
-        int *px = INTEGER(x), *restrict pres = INTEGER(res);
+        int *px = INTEGER(x);
+        double *restrict pres = REAL(res);
         COLWISE_NTH_GROUPED_UNSORTED(int, nth_int, nth_int_noalloc, w_nth_int_qsort);
         break;
       }

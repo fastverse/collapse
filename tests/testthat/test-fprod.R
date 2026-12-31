@@ -319,3 +319,8 @@ test_that("fprod produces errors for wrong input", {
   expect_error(fprod(wlddev, wlddev$iso3c))
   expect_error(fprod(wlddev, wlddev$iso3c, wlddev$year))
 })
+
+test_that("grouped fprod handles missing integers with na.rm = FALSE", {
+  expect_equal(fprod(c(2L, 3L, NA, 4L), c(1L, 1L, 2L, 2L), na.rm = FALSE, use.g.names = FALSE), c(6, NA))
+  expect_equal(fprod(c(TRUE, NA), 1:2, na.rm = FALSE, use.g.names = FALSE), c(1, NA))
+})

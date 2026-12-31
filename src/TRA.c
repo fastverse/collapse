@@ -479,12 +479,30 @@ SEXP ret0(SEXP x, SEXP xAG, SEXP g, int set) {
   return out;
 }
 
-// TODO: allow integer input ??
-SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
-  int gs = length(g), l = length(x), txAG = TYPEOF(xAG);
-  if(l < 1) return x; // Prevents seqfault for numeric(0) #101
+// The statistical transformations are computed in double precision. These convert integer data, preserving NA's
+static void int_to_double(double *restrict pout, const int *restrict px, const int l) {
+  #pragma omp simd
+  for(int i = 0; i < l; ++i) pout[i] = (px[i] == NA_INTEGER) ? NA_REAL : (double)px[i];
+}
 
-  SEXP out = set == 0 ? PROTECT(allocVector(REALSXP, l)) : x;
+// For set = TRUE: decimals are truncated, and NaN or values outside the integer range become NA
+static void double_to_int(int *restrict pout, const double *restrict px, const int l) {
+  #pragma omp simd
+  for(int i = 0; i < l; ++i) pout[i] = (px[i] > INT_MIN && px[i] <= INT_MAX) ? (int)px[i] : NA_INTEGER;
+}
+
+SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
+  int gs = length(g), l = length(x), tx = TYPEOF(x), txAG = TYPEOF(xAG), nprotect = 0;
+  if(l < 1) return x; // Prevents seqfault for numeric(0) #101
+  if(tx != REALSXP && tx != INTSXP && tx != LGLSXP) error("x needs to be double or integer");
+
+  SEXP out = x;
+  if(set == 0 || tx != REALSXP) {
+    out = PROTECT(allocVector(REALSXP, l)); ++nprotect;
+  }
+  double *pout = REAL(out), *px = pout;
+  if(tx == REALSXP) px = REAL(x);
+  else int_to_double(pout, INTEGER(x), l);
 
   if(gs <= 1) {
       if(length(xAG) != 1) error("If g = NULL, STATS needs to be an atomic element!");
@@ -528,33 +546,18 @@ SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
       default: error("Unknown Transformation");                                        \
       }
 
-      switch(TYPEOF(x)) {
-        case REALSXP: {
-          double AGx = asReal(xAG), *pout = REAL(out), *px = REAL(x);
-          NOGOPLOOP
-          break;
-        }
-        case INTSXP:
-        case LGLSXP: {
-          if(set) {
-            int AGx = asInteger(xAG);
-            int *pout = INTEGER(out), *px = INTEGER(x);
-            NOGOPLOOP
-          } else {
-            double AGx = asReal(xAG), *pout = REAL(out);
-            int *px = INTEGER(x);
-            NOGOPLOOP
-          }
-          break;
-        }
-        default: error("x needs to be double or integer");
-      }
-
+      double AGx = asReal(xAG);
+      NOGOPLOOP
 
   } else {
       if(TYPEOF(g) != INTSXP) error("g must be integer typed, please report this as g should have been internally grouped");
       if(gs != l) error("length(g) must match nrow(x)");
+      if(txAG != REALSXP) {
+        if(txAG != INTSXP && txAG != LGLSXP) error("STATS needs to be integer or real for statistical transformations");
+        xAG = PROTECT(coerceVector(xAG, REALSXP)); ++nprotect;
+      }
       int *pg = INTEGER(g);
+      double *pAG = REAL(xAG)-1;
 
     #define GOPLOOP                                                           \
       switch(ret) {                                                           \
@@ -608,48 +611,16 @@ SEXP retoth(SEXP x, SEXP xAG, SEXP g, int ret, int set) {
         default: error("Unknown Transformation");                             \
       }
 
-    #define TXAGSWITCH                                                                       \
-      switch(txAG) {                                                                         \
-        case REALSXP: {                                                                      \
-          double *pAG = REAL(xAG)-1;                                                         \
-          GOPLOOP                                                                            \
-          break;                                                                             \
-        }                                                                                    \
-        case INTSXP:                                                                         \
-        case LGLSXP: {                                                                       \
-          int *pAG = INTEGER(xAG)-1;                                                         \
-          GOPLOOP                                                                            \
-          break;                                                                             \
-        }                                                                                    \
-        default: error("STATS needs to be integer or real for statistical transformations"); \
-      }
-
-      switch(TYPEOF(x)) {
-        case REALSXP: {
-          double *px = REAL(x), *pout = REAL(out);
-          TXAGSWITCH
-          break;
-        }
-        case INTSXP:
-        case LGLSXP: {
-        int *px = INTEGER(x);
-        if(set) {
-          int *pout = INTEGER(out);
-          TXAGSWITCH
-        } else {
-          double *pout = REAL(out);
-          TXAGSWITCH
-        }
-        break;
-        }
-        default: error("x needs to be double or integer");
-      }
+      GOPLOOP
 
   }
-  if(set == 0) {
-    SHALLOW_DUPLICATE_ATTRIB(out, x);
-    UNPROTECT(1);
+
+  if(set == 0) SHALLOW_DUPLICATE_ATTRIB(out, x);
+  else if(tx != REALSXP) {
+    double_to_int(INTEGER(x), pout, l);
+    out = x;
   }
+  UNPROTECT(nprotect);
   return out;
 }
 
@@ -1214,9 +1185,16 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
 
   // ret > 2
 
+  if(tx != REALSXP && tx != INTSXP && tx != LGLSXP) error("Not supported SEXP type!");
+
   int nprotect = 0;
-  SEXP out = set ? x : PROTECT(allocVector(REALSXP, row * col));
-  double *pAG;
+  SEXP out = x;
+  if(set == 0 || tx != REALSXP) {
+    out = PROTECT(allocVector(REALSXP, row * col)); ++nprotect;
+  }
+  double *pAG, *pout = REAL(out), *px = pout;
+  if(tx == REALSXP) px = REAL(x);
+  else int_to_double(pout, INTEGER(x), row * col);
 
   if(txAG != REALSXP) {
     if(txAG != INTSXP && txAG != LGLSXP) error("STATS needs to be double, integer or logical");
@@ -1377,38 +1355,14 @@ SEXP TRAmC(SEXP x, SEXP xAG, SEXP g, SEXP Rret, SEXP Rset) {
     default: error("Unknown Transformation");                                      \
   }
 
-  switch(tx) {
-    case REALSXP:
-    {
-      double *pout = REAL(out), *px = REAL(x);
-      MATNUMTRALOOP
-      break;
-    }
-    case INTSXP:
-    case LGLSXP:
-    {
-      int *px = INTEGER(x);
-      if(set) {
-        int *pout = INTEGER(out);
-        MATNUMTRALOOP
-      } else {
-        double *pout = REAL(out);
-        MATNUMTRALOOP
-      }
-      break;
-    }
-    default: error("Not supported SEXP type!");
-  }
+  MATNUMTRALOOP
 
-  if(set == 0) {
-    SHALLOW_DUPLICATE_ATTRIB(out, x);
-    UNPROTECT(nprotect + 1);
-  } else if(nprotect > 0) UNPROTECT(nprotect);
+  if(set == 0) SHALLOW_DUPLICATE_ATTRIB(out, x);
+  else if(tx != REALSXP) {
+    double_to_int(INTEGER(x), pout, row * col);
+    out = x;
+  }
+  UNPROTECT(nprotect);
 
   return out;
 }
-
-
-
-
-

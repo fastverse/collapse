@@ -121,6 +121,16 @@ test_that("TRA modulus operations are exact", {
     expect_true(all(TRA(list(x), list(y), "%%", g)[[1L]] == 0))
     expect_true(all(TRA(list(x), list(y), "-%%", g)[[1L]] == x))
   }
+  # Decimals
+  for(s in c(0.01, 0.05, 0.1, 0.2, 0.3, 0.7, 1.1)) {
+    x <- round(-2000:2000 * s, 2)
+    g <- rep(1:2, length.out = length(x))
+    for(res in list(TRA(x, s, "%%"), TRA(x, c(s, s), "%%", g))) expect_true(all(abs(res) < s / 1000))
+    for(res in list(TRA(x, s, "-%%"), TRA(x, c(s, s), "-%%", g))) expect_true(all(abs(res - x) < s / 1000))
+  }
+  # The tolerance should not affect large values: microseconds to seconds
+  s <- 1767139200 + 0:999
+  expect_identical(TRA(s * 1e6 + 999999, 1e6, "-%%"), s * 1e6)
   # Quotients outside the integer range, division by zero and missing values
   x <- c(1e10, 5, NA)
   g <- 1:3

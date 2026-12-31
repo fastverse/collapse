@@ -14,10 +14,11 @@
 // 9- Modulus
 // 10- Subtract Modulus
 
-// Need x / y: x * (1/y) is inexact, e.g. 49 * (1/49) < 1. trunc() also handles NaN and quotients outside the integer range
+// The quotient of an exact multiple can be just below a whole number, e.g. 0.3 / 0.1 < 3, thus need a small tolerance.
+// 2 * DBL_EPSILON covers the rounding errors in x, y and x / y. Using x * (1/y) is less exact, e.g. 49 * (1/49) < 1.
 #pragma omp declare simd
 static inline double modulus_impl(double x, double y) {
-  return x - trunc(x / y) * y;
+  return x - trunc(x / y * (1 + 2 * DBL_EPSILON)) * y;
 }
 
 // #define modulus_impl(x, y) (x - ((int)(x/y) * y)) // Macro: not faster !
@@ -30,7 +31,7 @@ static inline double modulus_impl(double x, double y) {
 
 #pragma omp declare simd
 static inline double remainder_impl(double x, double y) {
-  return trunc(x / y) * y;
+  return trunc(x / y * (1 + 2 * DBL_EPSILON)) * y;
 }
 
 

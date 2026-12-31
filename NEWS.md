@@ -1,6 +1,6 @@
 # collapse 2.1.9.9000
 
-* Fixed a bug in `TRA()` (and the `TRA` argument of the *Fast Statistical Functions*) where `"%%"` and `"-%%"` gave wrong results for some exact multiples, because the quotient was computed with an inexact reciprocal: `TRA(49, 49, "%%")` returned 49 instead of 0. Quotients outside the integer range are now also handled correctly, and zeros in `STATS` give `NaN`. Some results for decimals change to match base R, e.g. `TRA(0.6, 0.2, "%%")` now gives 0.2 instead of approximately 0 (#900).
+* Fixed a bug in `TRA()` (and the `TRA` argument of the *Fast Statistical Functions*) where `"%%"` and `"-%%"` gave wrong results for some exact multiples due to rounding error in the quotient: `TRA(49, 49, "%%")` returned 49 instead of 0, and `TRA(0.29, 0.01, "-%%")` returned 0.28 instead of 0.29. Such multiples are now recognized using a small tolerance. Quotients outside the integer range are now also handled correctly, and zeros in `STATS` give `NaN` (#900).
 
 # collapse 2.1.9
 

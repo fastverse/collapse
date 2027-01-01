@@ -6,9 +6,11 @@
 
 * Fixed bugs in `fmedian()`, `fnth()` and `fprod()` with integer and logical data: `fmedian()` and `fnth()` returned -2147483648 instead of `NA` for groups with a single, missing, observation, and gave an error for matrices, e.g. `fmedian(matrix(1:6, 3))`. Grouped `fprod()` with `na.rm = FALSE` treated missing values as numbers. Thanks @Claniel for reporting and fixing (#901).
 
-# collapse 2.1.9
-
 * `fsummarise()` now preserves summary column types when grouped data has no groups. Thanks @kendonB for reporting (#766).
+
+* Fixed a bug in ungrouped `fsummarise()` where a column with the same name as a function passed to `across()` masked the function: `fsummarise(data.frame(a = 1, b = 2, c = 3), across(a:c, c))` gave an error. Thanks @ggrothendieck for reporting and @Boulea7 for fixing (#894, #895).
+
+# collapse 2.1.9
 
 * collapse now bundles its agent skill, `collapse-r`, in `inst/skills/`. With btw, it is discovered automatically when collapse is attached, or can be installed with `btw::btw_skill_install_package("collapse")`. Thanks @arthurgailes (#882).
 

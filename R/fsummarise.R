@@ -86,26 +86,30 @@ fsummarise <- function(.data, ..., keep.group_vars = TRUE, .cols = NULL) {
     ax <- attributes(.data)
     ax[["class"]] <- fsetdiff(cld, c("GRP_df", "grouped_df"))
     .data[c(".g_", ".gsplit_")] <- list(g, gsplit)
+    no_groups <- g[[1L]] == 0L
+    summary_across <- if(no_groups) smr_funi_simple else smr_funi_grouped
     res <- vector("list", length(e))
     for(i in 2:length(e)) { # This is good and very fast
       ei <- e[[i]]
       if(nullnam || nam[i] == "") { # Across
         if(ei[[1L]] == quote(across) || ei[[1L]] == quote(acr)) {
           ei[[1L]] <- quote(do_across)
-          ei$.eval_funi <- quote(smr_funi_grouped)
-          # return(eval(ei, list(do_across = do_across, smr_funi_grouped = smr_funi_grouped), pe))
-          res[[i]] <- eval(ei, list(do_across = do_across, smr_funi_grouped = smr_funi_grouped), pe)
+          ei$.eval_funi <- quote(summary_across)
+          res[[i]] <- eval(ei, list(do_across = do_across, summary_across = summary_across), pe)
         } else res[[i]] <- do_grouped_expr_list(ei, .data, g, pe, .cols, ax)
       } else { # Tagged vector expressions
         eif <- all_funs(ei)
         res[[i]] <- list(if(any(eif %in% .FAST_STAT_FUN_POLD))  # startsWith(eif, .FAST_STAT_FUN_POLD) Note: startsWith does not reliably capture expressions e.g. e <- quote(list(b = fmean(log(mpg)) + max(qsec))) does not work !!
-                         eval(fFUN_smr_add_groups(ei), .data, pe) else
+                         eval(fFUN_smr_add_groups(ei), .data, pe) else if(no_groups)
+                         eval(ei, .data, pe) else
                          do_grouped_expr(ei, length(eif), .data, g, pe))
       }
     }
     names(res) <- nam
     res[[1L]] <- if(keep.group_vars) g$groups else NULL
     res <- unlist(res, recursive = FALSE, use.names = TRUE)
+    # Evaluate summaries on empty input for column types, then keep zero rows.
+    if(no_groups) res <- lapply(res, function(x) x[0L])
     # replicating groups if more rows per computation...
     if(!all_eq(lr <- vlengths(res, FALSE))) {
       # if(!keep.group_vars) stop("all computations need to result in vectors of equal length")

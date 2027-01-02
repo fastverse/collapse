@@ -42,7 +42,7 @@ void iradixsort(int *, Rboolean, Rboolean, int, int *);
 void dradixsort(int *, Rboolean, Rboolean, int, double *);
 
 // from stats_mAR.c
-void multi_yw(void *, void *, void *, void *, void *, void *, void *, void *, void *, void *);
+void multi_yw(double *acf, int *pn, int *pomax, int *pnser, double *coef, double *pacf, double *var, double *aic, int *porder, int *puseaic);
 SEXP pacf1(SEXP, SEXP);
 
 // from data.table.h (with major modifications)
